@@ -5,17 +5,18 @@ import streamlit.components.v1 as components
 def apply_board_css():
     st.markdown("""
     <style>
-        [class*="st-key-bridge_box"] {
+        div[data-testid="stTextInput"]:has(input[aria-label="move_bridge"]),
+        div[data-testid="stElementContainer"]:has(input[aria-label="move_bridge"]),
+        [class*="bridge_box"] {
             position: fixed !important;
             left: -9999px !important;
             top: -9999px !important;
-            width: 1px !important;
-            height: 1px !important;
+            width: 0px !important;
+            height: 0px !important;
             opacity: 0 !important;
             overflow: hidden !important;
             pointer-events: none !important;
-            margin: 0 !important;
-            padding: 0 !important;
+            display: none !important;
         }
     </style>
     """, unsafe_allow_html=True)
@@ -27,14 +28,11 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
     if bridge_input_key not in st.session_state:
         st.session_state[bridge_input_key] = ""
 
-    with st.container(key=f"bridge_box_{key_prefix}"):
-        move_str = st.text_input("move_bridge", key=bridge_input_key, label_visibility="collapsed")
-        submitted = st.button("submit_move_bridge", key=bridge_btn_key)
-
+    # ตรวจสอบค่าตาเดินที่ส่งมาจากรอบก่อนหน้า
     completed_move = None
-    if submitted and move_str:
+    if st.session_state.get(bridge_btn_key) and st.session_state.get(bridge_input_key):
         try:
-            parts = [int(x) for x in move_str.split(",")]
+            parts = [int(x) for x in st.session_state[bridge_input_key].split(",")]
             if len(parts) == 4:
                 completed_move = ((parts[0], parts[1]), (parts[2], parts[3]))
         except ValueError:
@@ -135,20 +133,26 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
         const cells = Array.from({{ length: 8 }}, () => Array(8).fill(null));
         const renderedPiece = Array.from({{ length: 8 }}, () => Array(8).fill(null));
 
+        // ฟังก์ชันซ่อนช่อง input และปุ่ม submit_move_bridge อัตโนมัติตลอดเวลา
         function hideBridgeElements() {{
-            const parentDoc = window.parent.document;
-            const input = parentDoc.querySelector('input[aria-label="move_bridge"]');
-            if (input) {{
-                const box = input.closest('[class*="st-key-bridge_box"]') || input.closest('[data-testid="stVerticalBlock"]');
-                if (box) box.style.display = 'none';
-            }}
-            const btns = Array.from(parentDoc.querySelectorAll('button'));
-            const targetBtn = btns.find(b => b.innerText.trim() === 'submit_move_bridge');
-            if (targetBtn) {{
-                const btnWrap = targetBtn.closest('[data-testid="stElementContainer"]') || targetBtn;
-                btnWrap.style.display = 'none';
-            }}
+            try {{
+                const parentDoc = window.parent.document;
+                parentDoc.querySelectorAll('input[aria-label="move_bridge"]').forEach(inp => {{
+                    const wrap = inp.closest('[data-testid="stElementContainer"]') || inp.closest('[data-testid="stTextInput"]');
+                    if (wrap) wrap.style.display = 'none';
+                }});
+                parentDoc.querySelectorAll('button').forEach(btn => {{
+                    if (btn.innerText.trim() === 'submit_move_bridge') {{
+                        const wrap = btn.closest('[data-testid="stElementContainer"]') || btn.closest('[data-testid="stButton"]');
+                        if (wrap) wrap.style.display = 'none';
+                    }}
+                }});
+            }} catch (e) {{}}
         }}
+
+        hideBridgeElements();
+        const observer = new MutationObserver(hideBridgeElements);
+        observer.observe(window.parent.document.body, {{ childList: true, subtree: true }});
 
         function sendMoveToPython(sr, sc, er, ec) {{
             if (locked) return;
@@ -169,7 +173,6 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
         }}
 
         function initBoard() {{
-            hideBridgeElements();
             const container = document.getElementById('board');
             for (let r = 0; r < 8; r++) {{
                 for (let c = 0; c < 8; c++) {{
@@ -264,4 +267,9 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
     </html>
     """
     components.html(html_code, height=515, width=515)
+
+    with st.container(key=f"bridge_box_{key_prefix}"):
+        st.text_input("move_bridge", key=bridge_input_key, label_visibility="collapsed")
+        st.button("submit_move_bridge", key=bridge_btn_key)
+
     return completed_move
