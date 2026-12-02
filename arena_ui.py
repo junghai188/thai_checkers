@@ -4,7 +4,7 @@ from db import (
     get_online_match, update_online_match, finalize_online_match
 )
 from game_logic import get_all_valid_moves, apply_move, get_bot_move
-from board_ui import render_board
+from board_ui import render_board_fast
 
 @st.fragment(run_every=2)
 def render_online_arena():
@@ -42,24 +42,17 @@ def render_online_arena():
             opp = bp if turn == -1 else wp
             st.warning(f"⏳ กำลังรอ **{opp}** เดินหมาก...")
 
-    movable_pieces = set(m[0] for m in valid_moves) if (turn == my_side and not winner) else set()
-    dest_cells = [m[1] for m in valid_moves if m[0] == st.session_state.selected] if (turn == my_side and not winner) else []
+    is_my_turn = (turn == my_side and not winner)
+    move_pair = render_board_fast(board, valid_moves if is_my_turn else [], interactive=is_my_turn, key_prefix="online")
 
-    clicked = render_board(board, st.session_state.selected, dest_cells, game_over=(winner is not None or turn != my_side))
-
-    # สั่งอัปเดตเฉพาะกรอบกระดานทันทีที่คลิก (ไม่ต้องรอ 2 วินาที)
-    if clicked and turn == my_side and not winner:
-        if clicked in movable_pieces:
-            st.session_state.selected = clicked
-            st.rerun(scope="fragment")
-        elif clicked in dest_cells and st.session_state.selected:
-            chosen_move = next(m for m in valid_moves if m[0] == st.session_state.selected and m[1] == clicked)
+    if move_pair and is_my_turn:
+        start_pos, end_pos = move_pair
+        chosen_move = next((m for m in valid_moves if m[0] == start_pos and m[1] == end_pos), None)
+        if chosen_move:
             new_b, can_cont = apply_move(board, chosen_move)
             if can_cont:
-                st.session_state.selected = clicked
-                update_online_match(st.session_state.active_match_id, new_b, turn, clicked)
+                update_online_match(st.session_state.active_match_id, new_b, turn, end_pos)
             else:
-                st.session_state.selected = None
                 update_online_match(st.session_state.active_match_id, new_b, turn * -1, None)
             st.rerun(scope="fragment")
 
@@ -70,24 +63,32 @@ def render_bot_arena():
     p2_name = "บอท AI"
 
     valid_moves = get_all_valid_moves(st.session_state.board, st.session_state.turn, st.session_state.chain_piece)
-    movable_pieces = set(m[0] for m in valid_moves)
-    dest_cells = [m[1] for m in valid_moves if m[0] == st.session_state.selected]
 
-    clicked = render_board(st.session_state.board, st.session_state.selected, dest_cells, st.session_state.winner is not None)
+    if not valid_moves and not st.session_state.winner:
+        st.session_state.winner = p2_name if st.session_state.turn == 1 else p1_name
+        loser = p1_name if st.session_state.turn == 1 else p2_name
+        if not st.session_state.recorded:
+            record_match(st.session_state.winner, loser, is_bot_match=True)
+            st.session_state.recorded = True
 
-    if clicked and not st.session_state.winner and st.session_state.turn == 1:
-        if clicked in movable_pieces:
-            st.session_state.selected = clicked
-            st.rerun(scope="fragment")
-        elif clicked in dest_cells and st.session_state.selected:
-            chosen_move = next(m for m in valid_moves if m[0] == st.session_state.selected and m[1] == clicked)
+    if st.session_state.winner:
+        st.success(f"🏆 จบเกม! ผู้ชนะคือ **{st.session_state.winner}** (ท้าแข่งออนไลน์เพื่อปลดล็อกเลื่อนยศ!)")
+    else:
+        must_eat = any(m[2] is not None for m in valid_moves)
+        st.info(f"⚪ ตาของ: **{p1_name}** {'— บังคับกิน!' if must_eat else ''}")
+
+    can_play = (not st.session_state.winner and st.session_state.turn == 1)
+    move_pair = render_board_fast(st.session_state.board, valid_moves if can_play else [], interactive=can_play, key_prefix="bot")
+
+    if move_pair and can_play:
+        start_pos, end_pos = move_pair
+        chosen_move = next((m for m in valid_moves if m[0] == start_pos and m[1] == end_pos), None)
+        if chosen_move:
             new_b, can_cont = apply_move(st.session_state.board, chosen_move)
             st.session_state.board = new_b
             if can_cont:
-                st.session_state.selected = clicked
-                st.session_state.chain_piece = clicked
+                st.session_state.chain_piece = end_pos
             else:
-                st.session_state.selected = None
                 st.session_state.chain_piece = None
                 st.session_state.turn = -1
 
@@ -103,20 +104,6 @@ def render_bot_arena():
                         st.session_state.chain_piece = None
                         st.session_state.turn = 1
             st.rerun(scope="fragment")
-
-    valid_moves = get_all_valid_moves(st.session_state.board, st.session_state.turn, st.session_state.chain_piece)
-    if not valid_moves and not st.session_state.winner:
-        st.session_state.winner = p2_name if st.session_state.turn == 1 else p1_name
-        loser = p1_name if st.session_state.turn == 1 else p2_name
-        if not st.session_state.recorded:
-            record_match(st.session_state.winner, loser, is_bot_match=True)
-            st.session_state.recorded = True
-
-    if st.session_state.winner:
-        st.success(f"🏆 จบเกม! ผู้ชนะคือ **{st.session_state.winner}** (ท้าแข่งออนไลน์เพื่อปลดล็อกเลื่อนยศ!)")
-    else:
-        must_eat = any(m[2] is not None for m in valid_moves)
-        st.info(f"⚪ ตาของ: **{p1_name}** {'— บังคับกิน!' if must_eat else ''}")
 
 def render_leaderboard():
     st.subheader("🏆 ตารางอันดับผู้เล่น")
