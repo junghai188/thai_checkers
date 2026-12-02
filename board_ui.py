@@ -6,8 +6,7 @@ def apply_board_css():
     st.markdown("""
     <style>
         div[data-testid="stTextInput"]:has(input[aria-label="move_bridge"]),
-        div[data-testid="stElementContainer"]:has(input[aria-label="move_bridge"]),
-        [class*="bridge_box"] {
+        div[data-testid="stElementContainer"]:has(input[aria-label="move_bridge"]) {
             position: fixed !important;
             left: -9999px !important;
             top: -9999px !important;
@@ -20,22 +19,19 @@ def apply_board_css():
     </style>
     """, unsafe_allow_html=True)
 
-def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
-    bridge_input_key = f"bridge_val_{key_prefix}"
-    bridge_btn_key = f"bridge_btn_{key_prefix}"
+def render_board_fast(board, valid_moves, on_move_callback=None, interactive=True, key_prefix="bot"):
+    input_key = f"move_in_{key_prefix}"
 
-    if bridge_input_key not in st.session_state:
-        st.session_state[bridge_input_key] = ""
-
-    completed_move = None
-    if st.session_state.get(bridge_btn_key) and st.session_state.get(bridge_input_key):
-        try:
-            parts = [int(x) for x in st.session_state[bridge_input_key].split(",")]
-            if len(parts) == 4:
-                completed_move = ((parts[0], parts[1]), (parts[2], parts[3]))
-        except ValueError:
-            pass
-        st.session_state[bridge_input_key] = ""
+    def _on_move_received():
+        val = st.session_state.get(input_key, "")
+        if val and on_move_callback:
+            st.session_state[input_key] = ""
+            try:
+                parts = [int(x) for x in val.split(",")]
+                if len(parts) == 4:
+                    on_move_callback((parts[0], parts[1]), (parts[2], parts[3]))
+            except ValueError:
+                pass
 
     board_json = json.dumps(board)
     moves_json = json.dumps([
@@ -43,6 +39,7 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
         for s, e, c in valid_moves
     ])
     interactive_js = "true" if interactive else "false"
+
     html_code = f"""
     <!DOCTYPE html>
     <html>
@@ -131,8 +128,7 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
         const cells = Array.from({{ length: 8 }}, () => Array(8).fill(null));
         const renderedPiece = Array.from({{ length: 8 }}, () => Array(8).fill(null));
 
-        // ซ่อนกล่องส่งข้อมูลด้วย opacity: 0 (ห้ามใช้ display: none เพื่อให้ระบบส่งค่าทำงานได้)
-        function hideBridgeElements() {{
+        function hideBridgeInput() {{
             try {{
                 const parentDoc = window.parent.document;
                 parentDoc.querySelectorAll('input[aria-label="move_bridge"]').forEach(inp => {{
@@ -145,24 +141,11 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
                         wrap.style.overflow = 'hidden';
                     }}
                 }});
-                parentDoc.querySelectorAll('button').forEach(btn => {{
-                    if (btn.innerText.trim() === 'submit_move_bridge') {{
-                        const wrap = btn.closest('[data-testid="stElementContainer"]') || btn.closest('[data-testid="stButton"]');
-                        if (wrap) {{
-                            wrap.style.position = 'fixed';
-                            wrap.style.left = '-9999px';
-                            wrap.style.opacity = '0';
-                            wrap.style.height = '0px';
-                            wrap.style.overflow = 'hidden';
-                        }}
-                    }}
-                }});
             }} catch (e) {{}}
         }}
 
-        hideBridgeElements();
-        const observer = new MutationObserver(hideBridgeElements);
-        observer.observe(window.parent.document.body, {{ childList: true, subtree: true }});
+        hideBridgeInput();
+        new MutationObserver(hideBridgeInput).observe(window.parent.document.body, {{ childList: true, subtree: true }});
 
         function sendMoveToPython(sr, sc, er, ec) {{
             if (locked) return;
@@ -174,16 +157,10 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
                 const setter = Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value").set;
                 setter.call(input, moveStr);
                 input.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                input.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                // จำลองการกดปุ่ม Enter เพื่อยืนยันค่าลงในระบบ Python ทันที
-                input.dispatchEvent(new KeyboardEvent('keydown', {{
-                    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true
-                }}));
+                input.focus();
                 setTimeout(() => {{
-                    const btns = Array.from(parentDoc.querySelectorAll('button'));
-                    const targetBtn = btns.find(b => b.innerText.trim() === 'submit_move_bridge');
-                    if (targetBtn) targetBtn.click();
-                }}, 50);
+                    input.blur(); // สั่งยืนยันค่าเข้า on_change ของ Python ทันทีโดยไม่รีโหลดหน้า
+                }}, 20);
             }}
         }}
 
@@ -283,8 +260,5 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
     """
     components.html(html_code, height=515, width=515)
 
-    with st.container(key=f"bridge_box_{key_prefix}"):
-        st.text_input("move_bridge", key=bridge_input_key, label_visibility="collapsed")
-        st.button("submit_move_bridge", key=bridge_btn_key)
-
-    return completed_move
+    if interactive and on_move_callback:
+        st.text_input("move_bridge", key=input_key, on_change=_on_move_received, label_visibility="collapsed")
