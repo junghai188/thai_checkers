@@ -11,12 +11,11 @@ def apply_board_css():
             position: fixed !important;
             left: -9999px !important;
             top: -9999px !important;
-            width: 0px !important;
-            height: 0px !important;
+            width: 1px !important;
+            height: 1px !important;
             opacity: 0 !important;
             overflow: hidden !important;
             pointer-events: none !important;
-            display: none !important;
         }
     </style>
     """, unsafe_allow_html=True)
@@ -28,7 +27,6 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
     if bridge_input_key not in st.session_state:
         st.session_state[bridge_input_key] = ""
 
-    # ตรวจสอบค่าตาเดินที่ส่งมาจากรอบก่อนหน้า
     completed_move = None
     if st.session_state.get(bridge_btn_key) and st.session_state.get(bridge_input_key):
         try:
@@ -133,18 +131,30 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
         const cells = Array.from({{ length: 8 }}, () => Array(8).fill(null));
         const renderedPiece = Array.from({{ length: 8 }}, () => Array(8).fill(null));
 
-        // ฟังก์ชันซ่อนช่อง input และปุ่ม submit_move_bridge อัตโนมัติตลอดเวลา
+        // ซ่อนกล่องส่งข้อมูลด้วย opacity: 0 (ห้ามใช้ display: none เพื่อให้ระบบส่งค่าทำงานได้)
         function hideBridgeElements() {{
             try {{
                 const parentDoc = window.parent.document;
                 parentDoc.querySelectorAll('input[aria-label="move_bridge"]').forEach(inp => {{
                     const wrap = inp.closest('[data-testid="stElementContainer"]') || inp.closest('[data-testid="stTextInput"]');
-                    if (wrap) wrap.style.display = 'none';
+                    if (wrap) {{
+                        wrap.style.position = 'fixed';
+                        wrap.style.left = '-9999px';
+                        wrap.style.opacity = '0';
+                        wrap.style.height = '0px';
+                        wrap.style.overflow = 'hidden';
+                    }}
                 }});
                 parentDoc.querySelectorAll('button').forEach(btn => {{
                     if (btn.innerText.trim() === 'submit_move_bridge') {{
                         const wrap = btn.closest('[data-testid="stElementContainer"]') || btn.closest('[data-testid="stButton"]');
-                        if (wrap) wrap.style.display = 'none';
+                        if (wrap) {{
+                            wrap.style.position = 'fixed';
+                            wrap.style.left = '-9999px';
+                            wrap.style.opacity = '0';
+                            wrap.style.height = '0px';
+                            wrap.style.overflow = 'hidden';
+                        }}
                     }}
                 }});
             }} catch (e) {{}}
@@ -164,11 +174,16 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
                 const setter = Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value").set;
                 setter.call(input, moveStr);
                 input.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                input.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                // จำลองการกดปุ่ม Enter เพื่อยืนยันค่าลงในระบบ Python ทันที
+                input.dispatchEvent(new KeyboardEvent('keydown', {{
+                    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true
+                }}));
                 setTimeout(() => {{
                     const btns = Array.from(parentDoc.querySelectorAll('button'));
                     const targetBtn = btns.find(b => b.innerText.trim() === 'submit_move_bridge');
                     if (targetBtn) targetBtn.click();
-                }}, 15);
+                }}, 50);
             }}
         }}
 
