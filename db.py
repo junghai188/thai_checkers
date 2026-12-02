@@ -267,3 +267,25 @@ def get_leaderboard():
     rows = c.fetchall()
     conn.close()
     return rows
+
+def ensure_user_exists(username):
+    if not username or username == "บอท AI":
+        return
+    init_db()
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute(
+        "INSERT OR IGNORE INTO players (name, password_hash, wins, losses, elo, rank_title) VALUES (?, ?, 0, 0, 1000, ?)",
+        (username.strip(), hash_password("1234"), get_rank_title(1000))
+    )
+    conn.commit()
+    conn.close()
+
+def get_other_players(current_user):
+    init_db()
+    conn = sqlite3.connect(DB_NAME)
+    c = conn.cursor()
+    c.execute("SELECT name FROM players WHERE name != ? ORDER BY elo DESC", (current_user,))
+    rows = [r[0] for r in c.fetchall()]
+    conn.close()
+    return rows
