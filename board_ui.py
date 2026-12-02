@@ -254,5 +254,12 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
     </body>
     </html>
     """
+    
     components.html(html_code, height=515, width=515)
     return completed_move
+
+# ตัวเชื่อมรองรับชื่อฟังก์ชันเก่า เพื่อป้องกัน ImportError
+def render_board(board, *args, **kwargs):
+    if len(args) >= 1 and isinstance(args[0], list) and (not args[0] or isinstance(args[0][0], tuple)):
+        return render_board_fast(board, *args, **kwargs)
+    return render_board_fast(board, [], interactive=False, key_prefix="compat")
