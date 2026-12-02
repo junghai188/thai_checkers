@@ -27,18 +27,22 @@ def get_piece_moves(board, r, c):
 
     dirs = [(-1, -1), (-1, 1), (1, -1), (1, 1)]
     if not is_king:
+        # ล็อกทิศทางเบี้ยธรรมดา: เดินหน้าได้อย่างเดียว และกินได้เฉพาะเดินหน้าเท่านั้น (ห้ามกินถอยหลัง)
         walk_dirs = [(-1, -1), (-1, 1)] if player == 1 else [(1, -1), (1, 1)]
+
         for dr, dc in walk_dirs:
             nr, nc = r + dr, c + dc
             if 0 <= nr < 8 and 0 <= nc < 8 and board[nr][nc] == 0:
                 normal_moves.append(((r, c), (nr, nc), None))
-        for dr, dc in dirs:
+
+        for dr, dc in walk_dirs:
             mr, mc = r + dr, c + dc
             jr, jc = r + 2 * dr, c + 2 * dc
             if 0 <= jr < 8 and 0 <= jc < 8:
                 if board[mr][mc] * player < 0 and board[jr][jc] == 0:
                     capture_moves.append(((r, c), (jr, jc), (mr, mc)))
     else:
+        # ตัวฮอส: เดินยาวได้ทั้ง 4 ทิศ (เดินหน้า-ถอยหลัง) และกินลงหลังตัวที่ถูกกิน 1 ช่อง
         for dr, dc in dirs:
             nr, nc = r + dr, c + dc
             enemy_pos = None
