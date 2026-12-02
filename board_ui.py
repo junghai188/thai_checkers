@@ -14,13 +14,16 @@ def apply_board_css():
     """, unsafe_allow_html=True)
 
 def _bridge_widget(key_prefix, callback_fn):
-    in_key, btn_key = f"bridge_in_{key_prefix}", f"bridge_btn_{key_prefix}"
+    in_key = f"bridge_in_{key_prefix}"
+
+    def _on_change():
+        val = st.session_state.get(in_key, "")
+        if val and callback_fn:
+            st.session_state[in_key] = ""
+            callback_fn(val)
+
     with st.container(key=f"hidden_bridge_{key_prefix}"):
-        val = st.text_input("py_bridge_in", key=in_key, label_visibility="collapsed")
-        clicked = st.button("py_bridge_btn", key=btn_key)
-    if clicked and val and callback_fn:
-        st.session_state[in_key] = ""
-        callback_fn(val)
+        st.text_input("py_bridge_in", key=in_key, on_change=_on_change, label_visibility="collapsed")
 
 def render_instant_bot_board(game_id, on_game_over):
     _bridge_widget(f"bot_{game_id}", lambda res: on_game_over(res == "win") if res in ("win", "loss") else None)
@@ -51,18 +54,25 @@ def render_instant_bot_board(game_id, on_game_over):
         let turn = 1, selected = null, chainPiece = null, lastMoveCells = [], gameOver = false;
         const cells = Array.from({{ length: 8 }}, () => Array(8).fill(null));
         const renderedPiece = Array.from({{ length: 8 }}, () => Array(8).fill(null));
-             function hideBridge() {{
-         try {{ window.parent.document.querySelectorAll('[class*="st-key-hidden_bridge"]').forEach(el => {{ el.style.position = 'fixed'; el.style.left = '-9999px'; el.style.opacity = '0'; }}); }} catch (e) {{}}
-     }}
+        function hideBridge() {{
+            try {{ window.parent.document.querySelectorAll('[class*="st-key-hidden_bridge"]').forEach(el => {{ el.style.position = 'fixed'; el.style.left = '-9999px'; el.style.opacity = '0'; }}); }} catch (e) {{}}
+        }}
         hideBridge(); new MutationObserver(hideBridge).observe(window.parent.document.body, {{ childList: true, subtree: true }});
 
         function sendToPython(payload) {{
-            const doc = window.parent.document, input = doc.querySelector('input[aria-label="py_bridge_in"]');
+            const doc = window.parent.document;
+            const inputs = doc.querySelectorAll('input[aria-label="py_bridge_in"]');
+            const input = inputs[inputs.length - 1];
             if (input) {{
+                const lastVal = input.value;
                 Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value").set.call(input, payload);
+                if (input._valueTracker) input._valueTracker.setValue(lastVal);
                 input.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                input.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }}));
-                setTimeout(() => {{ const btn = Array.from(doc.querySelectorAll('button')).find(b => b.innerText.trim() === 'py_bridge_btn'); if (btn) btn.click(); }}, 40);
+                input.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                setTimeout(() => {{
+                    input.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }}));
+                    input.blur();
+                }}, 30);
             }}
         }}
 
@@ -186,9 +196,16 @@ def render_instant_bot_board(game_id, on_game_over):
     components.html(html_code, height=515, width=465)
 
 def render_board_fast(board, valid_moves, on_move_callback=None, interactive=True, key_prefix="online"):
-    if interactive and on_move_callback:
-        _bridge_widget(key_prefix, lambda val: on_move_callback((int(val.split(",")[0]), int(val.split(",")[1])), (int(val.split(",")[2]), int(val.split(",")[3]))) if len(val.split(",")) == 4 else None)
-    b_json, m_json, inter_js = json.dumps(board), json.dumps([[[s[0], s[1]], [e[0], e[1]]] for s, e, _ in valid_moves]), ("true" if interactive else "false")
+    def _handle_online(val):
+        if on_move_callback:
+            try:
+                parts = [int(x) for x in val.split(",")]
+                if len(parts) == 4: on_move_callback((parts[0], parts[1]), (parts[2], parts[3]))
+            except ValueError: pass
+
+    if interactive and on_move_callback: _bridge_widget(key_prefix, _handle_online)
+    b_json, m_json, inter_js = json.dumps(board), json.dumps([[[s[0], s[1]], [e[0], e[1]], [c[0], c[1]] if c else None] for s, e, c in valid_moves]), ("true" if interactive else "false")
+
     components.html(f"""
     <!DOCTYPE html><html><head><style>
         body {{ margin: 0; background: transparent; user-select: none; }}
@@ -202,7 +219,12 @@ def render_board_fast(board, valid_moves, on_move_callback=None, interactive=Tru
         .king {{ border: 2.5px solid #F59E0B !important; }}
     </style></head><body><div id="board" class="board"></div><script>
         const board = {b_json}, validMoves = {m_json}, inter = {inter_js}; let sel = null, lock = false;
-        function send(p) {{ if (lock) return; lock = true; const d = window.parent.document, i = d.querySelector('input[aria-label="py_bridge_in"]'); if (i) {{ Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value").set.call(i, p); i.dispatchEvent(new Event('input', {{ bubbles: true }})); i.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }})); setTimeout(() => {{ const b = Array.from(d.querySelectorAll('button')).find(x => x.innerText.trim() === 'py_bridge_btn'); if (b) b.click(); }}, 40); }} }}
+        function hideBridge() {{ try {{ window.parent.document.querySelectorAll('[class*="st-key-hidden_bridge"]').forEach(el => {{ el.style.position = 'fixed'; el.style.left = '-9999px'; el.style.opacity = '0'; }}); }} catch (e) {{}} }}
+        hideBridge(); new MutationObserver(hideBridge).observe(window.parent.document.body, {{ childList: true, subtree: true }});
+        function send(p) {{
+            if (lock) return; lock = true; const d = window.parent.document, ins = d.querySelectorAll('input[aria-label="py_bridge_in"]'), i = ins[ins.length - 1];
+            if (i) {{ const lv = i.value; Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value").set.call(i, p); if (i._valueTracker) i._valueTracker.setValue(lv); i.dispatchEvent(new Event('input', {{ bubbles: true }})); i.dispatchEvent(new Event('change', {{ bubbles: true }})); setTimeout(() => {{ i.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }})); i.blur(); }}, 30); }}
+        }}
         function draw() {{
             const c = document.getElementById('board'); c.innerHTML = '';
             const mSet = new Set(validMoves.map(m => `${{m[0][0]}},${{m[0][1]}}`)), dSet = new Set(sel ? validMoves.filter(m => m[0][0] === sel[0] && m[0][1] === sel[1]).map(m => `${{m[1][0]}},${{m[1][1]}}`) : []);
@@ -210,7 +232,7 @@ def render_board_fast(board, valid_moves, on_move_callback=None, interactive=Tru
                 const cell = document.createElement('div'), dk = (r + col) % 2 === 1, k = `${{r}},${{col}}`, p = board[r][col];
                 cell.className = 'cell ' + (dk ? 'dark' : 'light') + (sel && sel[0] === r && sel[1] === col ? ' selected' : '') + (inter && !lock && mSet.has(k) ? ' movable' : '') + (inter && !lock && dSet.has(k) ? ' dest' : '');
                 if (p !== 0) cell.innerHTML = `<div class="piece ${{p > 0 ? 'white-piece' : 'black-piece'}} ${{Math.abs(p) === 2 ? 'king' : ''}}">${{Math.abs(p) === 2 ? '♛' : ''}}</div>`;
-                if (inter && dk && !lock) cell.onclick = () => {{ if (mSet.has(k)) {{ sel = [r, col]; draw(); }} else if (dSet.has(k) && sel) {{ const [sr, sc] = sel; board[r][col] = board[sr][sc]; board[sr][sc] = 0; sel = null; draw(); send(`${{sr}},${{sc}},${{r}},${{col}}`); }} }};
+                if (inter && dk && !lock) cell.onclick = () => {{ if (mSet.has(k)) {{ sel = [r, col]; draw(); }} else if (dSet.has(k) && sel) {{ const [sr, sc] = sel, mv = validMoves.find(m => m[0][0] === sr && m[0][1] === sc && m[1][0] === r && m[1][1] === col); let mp = board[sr][sc]; if (mp === 1 && r === 0) mp = 2; if (mp === -1 && r === 7) mp = -2; board[r][col] = mp; board[sr][sc] = 0; if (mv && mv[2]) board[mv[2][0]][mv[2][1]] = 0; sel = null; draw(); send(`${{sr}},${{sc}},${{r}},${{col}}`); }} }};
                 c.appendChild(cell);
             }}
         }}
