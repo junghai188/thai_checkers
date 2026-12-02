@@ -43,10 +43,8 @@ def render_online_arena():
             st.warning(f"⏳ กำลังรอ **{opp}** เดินหมาก...")
 
     is_my_turn = (turn == my_side and not winner)
-    move_pair = render_board_fast(board, valid_moves if is_my_turn else [], interactive=is_my_turn, key_prefix="online")
 
-    if move_pair and is_my_turn:
-        start_pos, end_pos = move_pair
+    def handle_online_move(start_pos, end_pos):
         chosen_move = next((m for m in valid_moves if m[0] == start_pos and m[1] == end_pos), None)
         if chosen_move:
             new_b, can_cont = apply_move(board, chosen_move)
@@ -54,13 +52,49 @@ def render_online_arena():
                 update_online_match(st.session_state.active_match_id, new_b, turn, end_pos)
             else:
                 update_online_match(st.session_state.active_match_id, new_b, turn * -1, None)
-            st.rerun(scope="fragment")
+
+    render_board_fast(
+        board,
+        valid_moves if is_my_turn else [],
+        on_move_callback=handle_online_move if is_my_turn else None,
+        interactive=is_my_turn,
+        key_prefix="online"
+    )
 
 @st.fragment
 def render_bot_arena():
     st.subheader("🤖 โหมดซ้อมกับบอท AI (เพิ่ม ELO แต่ไม่เลื่อนยศ)")
     p1_name = st.session_state.user
     p2_name = "บอท AI"
+
+    def handle_bot_move(start_pos, end_pos):
+        if st.session_state.winner or st.session_state.turn != 1:
+            return
+        cur_moves = get_all_valid_moves(st.session_state.board, 1, st.session_state.chain_piece)
+        chosen_move = next((m for m in cur_moves if m[0] == start_pos and m[1] == end_pos), None)
+        if not chosen_move:
+            return
+
+        new_b, can_cont = apply_move(st.session_state.board, chosen_move)
+        st.session_state.board = new_b
+        if can_cont:
+            st.session_state.chain_piece = end_pos
+        else:
+            st.session_state.chain_piece = None
+            st.session_state.turn = -1
+
+            # บอท AI เดินสวนกลับทันที
+            while st.session_state.turn == -1:
+                bot_move = get_bot_move(st.session_state.board, st.session_state.chain_piece)
+                if not bot_move:
+                    break
+                new_b, bot_cont = apply_move(st.session_state.board, bot_move)
+                st.session_state.board = new_b
+                if bot_cont:
+                    st.session_state.chain_piece = bot_move[1]
+                else:
+                    st.session_state.chain_piece = None
+                    st.session_state.turn = 1
 
     valid_moves = get_all_valid_moves(st.session_state.board, st.session_state.turn, st.session_state.chain_piece)
 
@@ -78,32 +112,13 @@ def render_bot_arena():
         st.info(f"⚪ ตาของ: **{p1_name}** {'— บังคับกิน!' if must_eat else ''}")
 
     can_play = (not st.session_state.winner and st.session_state.turn == 1)
-    move_pair = render_board_fast(st.session_state.board, valid_moves if can_play else [], interactive=can_play, key_prefix="bot")
-
-    if move_pair and can_play:
-        start_pos, end_pos = move_pair
-        chosen_move = next((m for m in valid_moves if m[0] == start_pos and m[1] == end_pos), None)
-        if chosen_move:
-            new_b, can_cont = apply_move(st.session_state.board, chosen_move)
-            st.session_state.board = new_b
-            if can_cont:
-                st.session_state.chain_piece = end_pos
-            else:
-                st.session_state.chain_piece = None
-                st.session_state.turn = -1
-
-                while st.session_state.turn == -1:
-                    bot_move = get_bot_move(st.session_state.board, st.session_state.chain_piece)
-                    if not bot_move:
-                        break
-                    new_b, bot_cont = apply_move(st.session_state.board, bot_move)
-                    st.session_state.board = new_b
-                    if bot_cont:
-                        st.session_state.chain_piece = bot_move[1]
-                    else:
-                        st.session_state.chain_piece = None
-                        st.session_state.turn = 1
-            st.rerun(scope="fragment")
+    render_board_fast(
+        st.session_state.board,
+        valid_moves if can_play else [],
+        on_move_callback=handle_bot_move if can_play else None,
+        interactive=can_play,
+        key_prefix="bot"
+    )
 
 def render_leaderboard():
     st.subheader("🏆 ตารางอันดับผู้เล่น")
