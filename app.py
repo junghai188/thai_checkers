@@ -2,7 +2,8 @@ import streamlit as st
 from db import (
     init_db, register_player, verify_login,
     send_challenge, get_incoming_challenges,
-    get_accepted_challenge_for_challenger, respond_challenge
+    get_accepted_challenge_for_challenger, respond_challenge,
+    clear_bot_game, ensure_user_exists, get_other_players
 )
 from game_logic import create_board
 from board_ui import apply_board_css, render_board_fast
@@ -12,7 +13,6 @@ st.set_page_config(page_title="หมากฮอสไทย ออนไลน
 init_db()
 apply_board_css()
 
-# จำค่าการล็อกอินไว้ใน URL ป้องกันการเด้งออกจากระบบเวลาเน็ตสะดุดหรือรีเฟรชหน้า
 if "user" not in st.session_state:
     st.session_state.user = st.query_params.get("user", None)
 if "active_match_id" not in st.session_state:
@@ -26,15 +26,15 @@ if "board" not in st.session_state:
     st.session_state.recorded = False
 
 def reset_bot_game():
+    if st.session_state.get("user"):
+        clear_bot_game(st.session_state.user)
     st.session_state.board = create_board()
     st.session_state.turn = 1
     st.session_state.chain_piece = None
     st.session_state.winner = None
     st.session_state.recorded = False
+    st.session_state.bot_game_seq = st.session_state.get("bot_game_seq", 1) + 1
 
-# ==========================================
-# แถบเมนูด้านซ้าย: Login / Register & ระบบท้าออนไลน์
-# ==========================================
 with st.sidebar:
     st.title("♟️ หมากฮอสไทย")
 
@@ -70,6 +70,9 @@ with st.sidebar:
                     else:
                         st.warning(msg)
     else:
+        # กู้คืนชื่อผู้ใช้ลงฐานข้อมูลอัตโนมัติหาก Render เพิ่งรีสตาร์ทเครื่อง
+        ensure_user_exists(st.session_state.user)
+
         st.success(f"👤 ผู้ใช้: **{st.session_state.user}**")
         if st.button("🚪 ออกจากระบบ", use_container_width=True):
             st.session_state.user = None
@@ -86,7 +89,13 @@ with st.sidebar:
                 st.rerun()
         else:
             st.subheader("🌐 ท้าแข่งออนไลน์ (เลื่อนยศ)")
-            target_name = st.text_input("พิมพ์ชื่อคู่แข่งที่ต้องการท้า:", placeholder="เช่น ต้นกล้า, เซียนฮอส...")
+            others = get_other_players(st.session_state.user)
+            if others:
+                target_name = st.selectbox("เลือกชื่อคู่แข่งที่อยู่ในระบบ:", others)
+            else:
+                st.caption("⚠️ ยังไม่มีผู้เล่นอื่นในระบบ (ให้เพื่อนเปิดเว็บนี้และกดรีเฟรช 1 ครั้ง)")
+                target_name = st.text_input("หรือพิมพ์ชื่อคู่แข่ง:", placeholder="เช่น ต้นกล้า...")
+
             if st.button("⚔️ ส่งคำท้าไปยังเครื่องเพื่อน", use_container_width=True, type="primary"):
                 ok, msg = send_challenge(st.session_state.user, target_name)
                 if ok:
@@ -123,9 +132,6 @@ with st.sidebar:
                 reset_bot_game()
                 st.rerun()
 
-# ==========================================
-# พื้นที่หลัก
-# ==========================================
 col_board, col_rank = st.columns([1.2, 1])
 
 with col_board:
