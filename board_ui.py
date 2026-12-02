@@ -5,16 +5,17 @@ import streamlit.components.v1 as components
 def apply_board_css():
     st.markdown("""
     <style>
-        div[data-testid="stTextInput"]:has(input[aria-label="move_bridge"]),
-        div[data-testid="stButton"]:has(button p:contains("submit_move_bridge")),
-        .st-key-bridge_box {
+        [class*="st-key-bridge_box"] {
             position: fixed !important;
             left: -9999px !important;
             top: -9999px !important;
+            width: 1px !important;
+            height: 1px !important;
             opacity: 0 !important;
-            height: 0px !important;
             overflow: hidden !important;
             pointer-events: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
         }
     </style>
     """, unsafe_allow_html=True)
@@ -26,7 +27,7 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
     if bridge_input_key not in st.session_state:
         st.session_state[bridge_input_key] = ""
 
-    with st.container(key="bridge_box"):
+    with st.container(key=f"bridge_box_{key_prefix}"):
         move_str = st.text_input("move_bridge", key=bridge_input_key, label_visibility="collapsed")
         submitted = st.button("submit_move_bridge", key=bridge_btn_key)
 
@@ -41,13 +42,11 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
         st.session_state[bridge_input_key] = ""
 
     board_json = json.dumps(board)
-    # ส่งพิกัดเริ่มต้น, ปลายทาง และตัวที่ถูกกิน ให้ JS อัปเดตเฉพาะช่องที่เปลี่ยนได้ทันที
     moves_json = json.dumps([
         [[s[0], s[1]], [e[0], e[1]], [c[0], c[1]] if c else None]
         for s, e, c in valid_moves
     ])
     interactive_js = "true" if interactive else "false"
-
     html_code = f"""
     <!DOCTYPE html>
     <html>
@@ -133,9 +132,23 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
         let selected = null;
         let locked = false;
 
-        // เก็บอ้างอิงช่องทั้ง 64 ช่องและสถานะเดิม เพื่อวาดใหม่เฉพาะช่องที่เปลี่ยนค่า
         const cells = Array.from({{ length: 8 }}, () => Array(8).fill(null));
         const renderedPiece = Array.from({{ length: 8 }}, () => Array(8).fill(null));
+
+        function hideBridgeElements() {{
+            const parentDoc = window.parent.document;
+            const input = parentDoc.querySelector('input[aria-label="move_bridge"]');
+            if (input) {{
+                const box = input.closest('[class*="st-key-bridge_box"]') || input.closest('[data-testid="stVerticalBlock"]');
+                if (box) box.style.display = 'none';
+            }}
+            const btns = Array.from(parentDoc.querySelectorAll('button'));
+            const targetBtn = btns.find(b => b.innerText.trim() === 'submit_move_bridge');
+            if (targetBtn) {{
+                const btnWrap = targetBtn.closest('[data-testid="stElementContainer"]') || targetBtn;
+                btnWrap.style.display = 'none';
+            }}
+        }}
 
         function sendMoveToPython(sr, sc, er, ec) {{
             if (locked) return;
@@ -155,8 +168,8 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
             }}
         }}
 
-        // สร้างโครงตาราง 64 ช่องเพียงครั้งเดียวตอนเปิดหน้า
         function initBoard() {{
+            hideBridgeElements();
             const container = document.getElementById('board');
             for (let r = 0; r < 8; r++) {{
                 for (let c = 0; c < 8; c++) {{
@@ -173,7 +186,6 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
             updateChangedCells();
         }}
 
-        // อัปเดตเฉพาะช่องที่ตัวหมากหรือไฮไลต์มีการเปลี่ยนแปลง
         function updateChangedCells() {{
             const movableSet = new Set(validMoves.map(m => `${{m[0][0]}},${{m[0][1]}}`));
             const destSet = new Set(
@@ -184,12 +196,11 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
 
             for (let r = 0; r < 8; r++) {{
                 for (let c = 0; c < 8; c++) {{
-                    if ((r + c) % 2 === 0) continue; // ข้ามช่องสีขาว ไม่ต้องแตะต้อง
+                    if ((r + c) % 2 === 0) continue;
 
                     const cell = cells[r][c];
                     const key = `${{r}},${{c}}`;
 
-                    // 1. อัปเดตไฮไลต์เฉพาะช่องที่เปลี่ยนสถานะ
                     const isSel = selected && selected[0] === r && selected[1] === c;
                     const isMov = interactive && !locked && movableSet.has(key);
                     const isDst = interactive && !locked && destSet.has(key);
@@ -198,7 +209,6 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
                     cell.classList.toggle('movable', Boolean(isMov));
                     cell.classList.toggle('dest', Boolean(isDst));
 
-                    // 2. วาดตัวหมากใหม่เฉพาะช่องที่ค่าหมากเปลี่ยนไปจากเดิม
                     const p = board[r][c];
                     if (renderedPiece[r][c] !== p) {{
                         cell.innerHTML = '';
@@ -233,7 +243,6 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
                     const [sr, sc] = selected;
                     const cap = moveObj[2];
 
-                    // ย้ายตัวหมากบนหน้าจอทันที (เปลี่ยนแค่ช่องต้นทาง, ปลายทาง และตัวที่ถูกกิน)
                     let movingPiece = board[sr][sc];
                     if (movingPiece === 1 && r === 0) movingPiece = 2;
                     if (movingPiece === -1 && r === 7) movingPiece = -2;
@@ -254,12 +263,5 @@ def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
     </body>
     </html>
     """
-    
     components.html(html_code, height=515, width=515)
     return completed_move
-
-# ตัวเชื่อมรองรับชื่อฟังก์ชันเก่า เพื่อป้องกัน ImportError
-def render_board(board, *args, **kwargs):
-    if len(args) >= 1 and isinstance(args[0], list) and (not args[0] or isinstance(args[0][0], tuple)):
-        return render_board_fast(board, *args, **kwargs)
-    return render_board_fast(board, [], interactive=False, key_prefix="compat")
