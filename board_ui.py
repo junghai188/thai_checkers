@@ -1,216 +1,258 @@
+import json
 import streamlit as st
+import streamlit.components.v1 as components
 
 def apply_board_css():
-    # ล็อกสีช่องตารางทั้ง 64 ช่องให้สลับขาว-ดำอย่างแม่นยำ
-    cell_rules = []
-    for r in range(8):
-        for c in range(8):
-            if (r + c) % 2 == 0:
-                bg = "#FFFFFF"  # ช่องสีขาว
-            else:
-                bg = "#27272A"  # ช่องสีดำเข้ม (ช่วยให้ตัวหมากสีดำมีมิติชัดเจน)
-            cell_rules.append(f"""
-                .st-key-cell_{r}_{c} button {{
-                    background-color: {bg} !important;
-                }}
-            """)
-
-    st.markdown(f"""
+    st.markdown("""
     <style>
-        /* กรอบนอกสุดของกระดาน */
-        .st-key-checkerboard_box {{
-            width: 520px !important;
-            max-width: 100% !important;
-            border: 4px solid #111111 !important;
-            background-color: #111111 !important;
-            padding: 0px !important;
-            gap: 0px !important;
-        }}
-
-        /* ลบช่องว่างระหว่างแถวและคอลัมน์ทั้งหมด */
-        .st-key-checkerboard_box [data-testid="stVerticalBlock"],
-        .st-key-checkerboard_box [data-testid="stHorizontalBlock"] {{
-            gap: 0px !important;
-            row-gap: 0px !important;
-            column-gap: 0px !important;
-            margin: 0px !important;
-            padding: 0px !important;
-            flex-wrap: nowrap !important;
-        }}
-
-        /* บังคับให้แต่ละช่องกว้าง 12.5% (1 ใน 8) พอดีเป๊ะ */
-        .st-key-checkerboard_box [data-testid="stColumn"],
-        .st-key-checkerboard_box [data-testid="column"] {{
-            flex: 1 1 12.5% !important;
-            width: 12.5% !important;
-            min-width: 0px !important;
-            padding: 0px !important;
-            margin: 0px !important;
-        }}
-
-        .st-key-checkerboard_box .stButton,
-        .st-key-checkerboard_box [data-testid="stElementContainer"],
-        .st-key-checkerboard_box .element-container {{
-            margin: 0px !important;
-            padding: 0px !important;
-            width: 100% !important;
-        }}
-
-        /* ตีเส้นตารางและจัดตัวหมากให้อยู่กึ่งกลางช่อง */
-        .st-key-checkerboard_box button {{
-            height: 64px !important;
-            min-height: 64px !important;
-            width: 100% !important;
-            border-radius: 0px !important;
-            border: 1px solid #18181B !important;
-            margin: 0px !important;
-            padding: 0px !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            box-shadow: none !important;
-            opacity: 1 !important;
-        }}
-
-        .st-key-checkerboard_box button p {{
-            margin: 0px !important;
-            padding: 0px !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            line-height: 1 !important;
-        }}
-
-        .st-key-checkerboard_box button:disabled {{
-            opacity: 1 !important;
-            cursor: default !important;
-        }}
-
-        {"".join(cell_rules)}
-
-        /* ========================================== */
-        /* ดีไซน์ตัวหมากสีขาว และ สีดำ แบบสมจริง        */
-        /* ========================================== */
-
-        /* 1. เบี้ยขาว (em) */
-        .st-key-checkerboard_box button p em:not(:has(strong)) {{
-            font-style: normal !important;
-            color: transparent !important;
-            width: 46px !important;
-            height: 46px !important;
-            border-radius: 50% !important;
-            background: radial-gradient(circle at 35% 35%, #FFFFFF 0%, #E5E7EB 70%, #9CA3AF 100%) !important;
-            border: 2px solid #D1D5DB !important;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.7), inset 0 0 0 4px rgba(255, 255, 255, 0.6) !important;
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-        }}
-
-        /* 2. เบี้ยดำ (strong) */
-        .st-key-checkerboard_box button p strong:not(:has(em)) {{
-            font-weight: normal !important;
-            color: transparent !important;
-            width: 46px !important;
-            height: 46px !important;
-            border-radius: 50% !important;
-            background: radial-gradient(circle at 35% 35%, #52525B 0%, #18181B 65%, #000000 100%) !important;
-            border: 2px solid #A1A1AA !important;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.85), inset 0 0 0 4px rgba(255, 255, 255, 0.12) !important;
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-        }}
-
-        /* 3. ฮอสขาว (del) */
-        .st-key-checkerboard_box button p del {{
-            text-decoration: none !important;
-            color: #B45309 !important;
-            font-size: 26px !important;
-            width: 46px !important;
-            height: 46px !important;
-            border-radius: 50% !important;
-            background: radial-gradient(circle at 35% 35%, #FFFFFF 0%, #FEF3C7 70%, #F59E0B 100%) !important;
-            border: 2.5px solid #F59E0B !important;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.7) !important;
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-        }}
-
-        /* 4. ฮอสดำ (strong + em) */
-        .st-key-checkerboard_box button p strong em,
-        .st-key-checkerboard_box button p em strong {{
-            font-style: normal !important;
-            font-weight: normal !important;
-            color: #FBBF24 !important;
-            font-size: 26px !important;
-            width: 46px !important;
-            height: 46px !important;
-            border-radius: 50% !important;
-            background: radial-gradient(circle at 35% 35%, #52525B 0%, #18181B 65%, #000000 100%) !important;
-            border: 2.5px solid #FBBF24 !important;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.85) !important;
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-        }}
-
-        /* จุดบอกช่องปลายทางที่เดินได้ (code) */
-        .st-key-checkerboard_box button p code {{
-            background-color: #22C55E !important;
-            color: transparent !important;
-            width: 18px !important;
-            height: 18px !important;
-            border-radius: 50% !important;
-            padding: 0px !important;
-            border: none !important;
-            box-shadow: 0 0 8px rgba(34, 197, 94, 0.8) !important;
-            display: inline-block !important;
-        }}
-
-        /* ไฮไลต์ช่องที่กำลังคลิกเลือกตัวหมาก */
-        .st-key-checkerboard_box button[kind="primary"] {{
-            background-color: #1D4ED8 !important;
-        }}
+        div[data-testid="stTextInput"]:has(input[aria-label="move_bridge"]),
+        div[data-testid="stButton"]:has(button p:contains("submit_move_bridge")),
+        .st-key-bridge_box {
+            position: fixed !important;
+            left: -9999px !important;
+            top: -9999px !important;
+            opacity: 0 !important;
+            height: 0px !important;
+            overflow: hidden !important;
+            pointer-events: none !important;
+        }
     </style>
     """, unsafe_allow_html=True)
 
-def render_board(board, selected, dest_cells, game_over):
-    symbols = {
-        0: " ",
-        1: "*W*",       # เบี้ยขาว
-        2: "~~♛~~",   # ฮอสขาว
-        -1: "**B**",    # เบี้ยดำ
-        -2: "***♛***" # ฮอสดำ
-    }
-    clicked_cell = None
+def render_board_fast(board, valid_moves, interactive=True, key_prefix="bot"):
+    bridge_input_key = f"bridge_val_{key_prefix}"
+    bridge_btn_key = f"bridge_btn_{key_prefix}"
 
-    with st.container(key="checkerboard_box"):
-        for r in range(8):
-            cols = st.columns(8)
-            for c in range(8):
-                with cols[c]:
-                    piece = board[r][c]
-                    is_dark = (r + c) % 2 == 1
+    if bridge_input_key not in st.session_state:
+        st.session_state[bridge_input_key] = ""
 
-                    if not is_dark:
-                        label = " "
-                    elif (r, c) in dest_cells:
-                        label = "`•`"
-                    else:
-                        label = symbols[piece]
+    with st.container(key="bridge_box"):
+        move_str = st.text_input("move_bridge", key=bridge_input_key, label_visibility="collapsed")
+        submitted = st.button("submit_move_bridge", key=bridge_btn_key)
 
-                    is_selected = (selected == (r, c))
-                    btn_type = "primary" if is_selected else "secondary"
+    completed_move = None
+    if submitted and move_str:
+        try:
+            parts = [int(x) for x in move_str.split(",")]
+            if len(parts) == 4:
+                completed_move = ((parts[0], parts[1]), (parts[2], parts[3]))
+        except ValueError:
+            pass
+        st.session_state[bridge_input_key] = ""
 
-                    if st.button(
-                        label,
-                        key=f"cell_{r}_{c}",
-                        disabled=(not is_dark or game_over),
-                        type=btn_type,
-                        use_container_width=True
-                    ):
-                        clicked_cell = (r, c)
+    board_json = json.dumps(board)
+    # ส่งพิกัดเริ่มต้น, ปลายทาง และตัวที่ถูกกิน ให้ JS อัปเดตเฉพาะช่องที่เปลี่ยนได้ทันที
+    moves_json = json.dumps([
+        [[s[0], s[1]], [e[0], e[1]], [c[0], c[1]] if c else None]
+        for s, e, c in valid_moves
+    ])
+    interactive_js = "true" if interactive else "false"
 
-    return clicked_cell
+    html_code = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+    <style>
+        body {{
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            display: flex;
+            justify-content: flex-start;
+            font-family: sans-serif;
+            user-select: none;
+        }}
+        .board {{
+            width: 500px;
+            height: 500px;
+            max-width: 95vw;
+            max-height: 95vw;
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            border: 4px solid #111111;
+            box-sizing: border-box;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+        }}
+        .cell {{
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            box-sizing: border-box;
+            border: 0.5px solid #222222;
+        }}
+        .light {{ background-color: #FFFFFF; }}
+        .dark {{ background-color: #27272A; }}
+        .selected {{ background-color: #1D4ED8 !important; }}
+        .movable {{ cursor: pointer; }}
+        .movable:hover {{ filter: brightness(1.15); }}
+        .dest {{ cursor: pointer; }}
+        .dest::after {{
+            content: "";
+            width: 20px;
+            height: 20px;
+            background-color: #22C55E;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #22C55E;
+            display: block;
+        }}
+        .piece {{
+            width: 74%;
+            height: 74%;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            pointer-events: none;
+        }}
+        .white-piece {{
+            background: radial-gradient(circle at 35% 35%, #FFFFFF 0%, #E5E7EB 70%, #9CA3AF 100%);
+            border: 2px solid #D1D5DB;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.75), inset 0 0 0 4px rgba(255,255,255,0.6);
+            color: #B45309;
+        }}
+        .black-piece {{
+            background: radial-gradient(circle at 35% 35%, #52525B 0%, #18181B 65%, #000000 100%);
+            border: 2px solid #A1A1AA;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.9), inset 0 0 0 4px rgba(255,255,255,0.12);
+            color: #FBBF24;
+        }}
+        .king {{
+            border: 2.5px solid #F59E0B !important;
+        }}
+    </style>
+    </head>
+    <body>
+    <div id="board" class="board"></div>
+    <script>
+        const board = {board_json};
+        const validMoves = {moves_json};
+        const interactive = {interactive_js};
+        let selected = null;
+        let locked = false;
+
+        // เก็บอ้างอิงช่องทั้ง 64 ช่องและสถานะเดิม เพื่อวาดใหม่เฉพาะช่องที่เปลี่ยนค่า
+        const cells = Array.from({{ length: 8 }}, () => Array(8).fill(null));
+        const renderedPiece = Array.from({{ length: 8 }}, () => Array(8).fill(null));
+
+        function sendMoveToPython(sr, sc, er, ec) {{
+            if (locked) return;
+            locked = true;
+            const moveStr = `${{sr}},${{sc}},${{er}},${{ec}}`;
+            const parentDoc = window.parent.document;
+            const input = parentDoc.querySelector('input[aria-label="move_bridge"]');
+            if (input) {{
+                const setter = Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value").set;
+                setter.call(input, moveStr);
+                input.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                setTimeout(() => {{
+                    const btns = Array.from(parentDoc.querySelectorAll('button'));
+                    const targetBtn = btns.find(b => b.innerText.trim() === 'submit_move_bridge');
+                    if (targetBtn) targetBtn.click();
+                }}, 15);
+            }}
+        }}
+
+        // สร้างโครงตาราง 64 ช่องเพียงครั้งเดียวตอนเปิดหน้า
+        function initBoard() {{
+            const container = document.getElementById('board');
+            for (let r = 0; r < 8; r++) {{
+                for (let c = 0; c < 8; c++) {{
+                    const cell = document.createElement('div');
+                    const isDark = (r + c) % 2 === 1;
+                    cell.className = 'cell ' + (isDark ? 'dark' : 'light');
+                    if (isDark) {{
+                        cell.onclick = () => handleCellClick(r, c);
+                    }}
+                    container.appendChild(cell);
+                    cells[r][c] = cell;
+                }}
+            }}
+            updateChangedCells();
+        }}
+
+        // อัปเดตเฉพาะช่องที่ตัวหมากหรือไฮไลต์มีการเปลี่ยนแปลง
+        function updateChangedCells() {{
+            const movableSet = new Set(validMoves.map(m => `${{m[0][0]}},${{m[0][1]}}`));
+            const destSet = new Set(
+                selected
+                ? validMoves.filter(m => m[0][0] === selected[0] && m[0][1] === selected[1]).map(m => `${{m[1][0]}},${{m[1][1]}}`)
+                : []
+            );
+
+            for (let r = 0; r < 8; r++) {{
+                for (let c = 0; c < 8; c++) {{
+                    if ((r + c) % 2 === 0) continue; // ข้ามช่องสีขาว ไม่ต้องแตะต้อง
+
+                    const cell = cells[r][c];
+                    const key = `${{r}},${{c}}`;
+
+                    // 1. อัปเดตไฮไลต์เฉพาะช่องที่เปลี่ยนสถานะ
+                    const isSel = selected && selected[0] === r && selected[1] === c;
+                    const isMov = interactive && !locked && movableSet.has(key);
+                    const isDst = interactive && !locked && destSet.has(key);
+
+                    cell.classList.toggle('selected', Boolean(isSel));
+                    cell.classList.toggle('movable', Boolean(isMov));
+                    cell.classList.toggle('dest', Boolean(isDst));
+
+                    // 2. วาดตัวหมากใหม่เฉพาะช่องที่ค่าหมากเปลี่ยนไปจากเดิม
+                    const p = board[r][c];
+                    if (renderedPiece[r][c] !== p) {{
+                        cell.innerHTML = '';
+                        if (p !== 0) {{
+                            const pieceEl = document.createElement('div');
+                            pieceEl.className = 'piece ' + (p > 0 ? 'white-piece' : 'black-piece') + (Math.abs(p) === 2 ? ' king' : '');
+                            if (Math.abs(p) === 2) pieceEl.innerText = '♛';
+                            cell.appendChild(pieceEl);
+                        }}
+                        renderedPiece[r][c] = p;
+                    }}
+                }}
+            }}
+        }}
+
+        function handleCellClick(r, c) {{
+            if (!interactive || locked) return;
+            const key = `${{r}},${{c}}`;
+            const movableSet = new Set(validMoves.map(m => `${{m[0][0]}},${{m[0][1]}}`));
+
+            if (movableSet.has(key)) {{
+                selected = [r, c];
+                updateChangedCells();
+                return;
+            }}
+
+            if (selected) {{
+                const moveObj = validMoves.find(
+                    m => m[0][0] === selected[0] && m[0][1] === selected[1] && m[1][0] === r && m[1][1] === c
+                );
+                if (moveObj) {{
+                    const [sr, sc] = selected;
+                    const cap = moveObj[2];
+
+                    // ย้ายตัวหมากบนหน้าจอทันที (เปลี่ยนแค่ช่องต้นทาง, ปลายทาง และตัวที่ถูกกิน)
+                    let movingPiece = board[sr][sc];
+                    if (movingPiece === 1 && r === 0) movingPiece = 2;
+                    if (movingPiece === -1 && r === 7) movingPiece = -2;
+
+                    board[sr][sc] = 0;
+                    board[r][c] = movingPiece;
+                    if (cap) board[cap[0]][cap[1]] = 0;
+
+                    selected = null;
+                    updateChangedCells();
+                    sendMoveToPython(sr, sc, r, c);
+                }}
+            }}
+        }}
+
+        initBoard();
+    </script>
+    </body>
+    </html>
+    """
+    components.html(html_code, height=515, width=515)
+    return completed_move
