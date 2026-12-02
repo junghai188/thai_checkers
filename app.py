@@ -5,7 +5,7 @@ from db import (
     get_accepted_challenge_for_challenger, respond_challenge
 )
 from game_logic import create_board
-from board_ui import apply_board_css, render_board
+from board_ui import apply_board_css, render_board_fast
 from arena_ui import render_online_arena, render_bot_arena, render_leaderboard
 
 st.set_page_config(page_title="หมากฮอสไทย ออนไลน์", page_icon="♟️", layout="wide")
@@ -63,7 +63,6 @@ with st.sidebar:
                 if submitted_reg:
                     ok, msg = register_player(r_name, r_pass)
                     if ok:
-                        # สมัครเสร็จแล้วล็อกอินเข้าเล่นให้ทันที
                         st.session_state.user = r_name.strip()
                         reset_bot_game()
                         st.rerun()
@@ -134,7 +133,7 @@ with col_board:
     if not st.session_state.user:
         st.subheader("🏁 กระดานหมากฮอสไทย")
         st.warning("👈 กรุณา **เข้าสู่ระบบ** หรือ **สมัครสมาชิกใหม่** ที่แถบเมนูด้านซ้ายก่อนครับ")
-        render_board(st.session_state.board, None, [], game_over=True)
+        render_board_fast(st.session_state.board, [], interactive=False, key_prefix="guest")
     elif st.session_state.active_match_id:
         render_online_arena()
     else:
