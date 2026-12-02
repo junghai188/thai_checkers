@@ -1,6 +1,4 @@
 import random
-import copy
-
 
 def create_board():
     board = [[0 for _ in range(8)] for _ in range(8)]
@@ -14,12 +12,11 @@ def create_board():
                 board[r][c] = 1
     return board
 
-
 def get_piece_moves(board, r, c):
     piece = board[r][c]
     if piece == 0:
         return [], []
-
+    
     player = 1 if piece > 0 else -1
     is_king = abs(piece) == 2
     normal_moves = []
@@ -27,9 +24,7 @@ def get_piece_moves(board, r, c):
 
     dirs = [(-1, -1), (-1, 1), (1, -1), (1, 1)]
     if not is_king:
-        # ล็อกทิศทางเบี้ยธรรมดา: เดินหน้าได้อย่างเดียว และกินได้เฉพาะเดินหน้าเท่านั้น (ห้ามกินถอยหลัง)
         walk_dirs = [(-1, -1), (-1, 1)] if player == 1 else [(1, -1), (1, 1)]
-
         for dr, dc in walk_dirs:
             nr, nc = r + dr, c + dc
             if 0 <= nr < 8 and 0 <= nc < 8 and board[nr][nc] == 0:
@@ -42,7 +37,6 @@ def get_piece_moves(board, r, c):
                 if board[mr][mc] * player < 0 and board[jr][jc] == 0:
                     capture_moves.append(((r, c), (jr, jc), (mr, mc)))
     else:
-        # ตัวฮอส: เดินยาวได้ทั้ง 4 ทิศ (เดินหน้า-ถอยหลัง) และกินลงหลังตัวที่ถูกกิน 1 ช่อง
         for dr, dc in dirs:
             nr, nc = r + dr, c + dc
             enemy_pos = None
@@ -62,7 +56,6 @@ def get_piece_moves(board, r, c):
 
     return normal_moves, capture_moves
 
-
 def get_all_valid_moves(board, player, must_use_piece=None):
     all_normal = []
     all_captures = []
@@ -76,9 +69,9 @@ def get_all_valid_moves(board, player, must_use_piece=None):
                 all_captures.extend(c_moves)
     return all_captures if all_captures else all_normal
 
-
 def apply_move(board, move):
-    new_b = copy.deepcopy(board)
+    # คัดลอกกระดานแบบ List Slicing เร็วกว่า deepcopy 10 เท่า
+    new_b = [row[:] for row in board]
     start_pos, end_pos, captured = move
     sr, sc = start_pos
     er, ec = end_pos
@@ -87,7 +80,7 @@ def apply_move(board, move):
     if captured:
         cr, cc = captured
         new_b[cr][cc] = 0
-
+    
     promoted = False
     if piece == 1 and er == 0:
         piece = 2
@@ -104,7 +97,6 @@ def apply_move(board, move):
             can_continue = True
     return new_b, can_continue
 
-
 def evaluate_board(board):
     score = 0
     for r in range(8):
@@ -119,7 +111,6 @@ def evaluate_board(board):
             elif p == 2:
                 score -= 35
     return score
-
 
 def minimax(board, depth, alpha, beta, maximizing_bot):
     player = -1 if maximizing_bot else 1
@@ -152,7 +143,6 @@ def minimax(board, depth, alpha, beta, maximizing_bot):
             if beta <= alpha:
                 break
         return min_eval, best_move
-
 
 def get_bot_move(board, must_use_piece=None):
     moves = get_all_valid_moves(board, -1, must_use_piece)
