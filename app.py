@@ -12,15 +12,15 @@ st.set_page_config(page_title="หมากฮอสไทย ออนไลน
 init_db()
 apply_board_css()
 
+# จำค่าการล็อกอินไว้ใน URL ป้องกันการเด้งออกจากระบบเวลาเน็ตสะดุดหรือรีเฟรชหน้า
 if "user" not in st.session_state:
-    st.session_state.user = None
+    st.session_state.user = st.query_params.get("user", None)
 if "active_match_id" not in st.session_state:
     st.session_state.active_match_id = None
 
 if "board" not in st.session_state:
     st.session_state.board = create_board()
     st.session_state.turn = 1
-    st.session_state.selected = None
     st.session_state.chain_piece = None
     st.session_state.winner = None
     st.session_state.recorded = False
@@ -28,7 +28,6 @@ if "board" not in st.session_state:
 def reset_bot_game():
     st.session_state.board = create_board()
     st.session_state.turn = 1
-    st.session_state.selected = None
     st.session_state.chain_piece = None
     st.session_state.winner = None
     st.session_state.recorded = False
@@ -46,11 +45,12 @@ with st.sidebar:
             with st.form("login_form"):
                 l_name = st.text_input("ชื่อผู้ใช้:")
                 l_pass = st.text_input("รหัสผ่าน:", type="password")
-                submitted_login = st.form_submit_button("เข้าสู่ระบบ", use_container_width=True, type="primary")
-                if submitted_login:
+                if st.form_submit_button("เข้าสู่ระบบ", use_container_width=True, type="primary"):
                     ok, msg = verify_login(l_name, l_pass)
                     if ok:
-                        st.session_state.user = l_name.strip()
+                        clean_u = l_name.strip()
+                        st.session_state.user = clean_u
+                        st.query_params["user"] = clean_u
                         reset_bot_game()
                         st.rerun()
                     else:
@@ -59,11 +59,12 @@ with st.sidebar:
             with st.form("register_form"):
                 r_name = st.text_input("ตั้งชื่อผู้ใช้ใหม่ (ไม่ต้องใช้ Gmail):")
                 r_pass = st.text_input("ตั้งรหัสผ่าน:", type="password")
-                submitted_reg = st.form_submit_button("ยืนยันสมัครสมาชิก", use_container_width=True, type="primary")
-                if submitted_reg:
+                if st.form_submit_button("ยืนยันสมัครสมาชิก", use_container_width=True, type="primary"):
                     ok, msg = register_player(r_name, r_pass)
                     if ok:
-                        st.session_state.user = r_name.strip()
+                        clean_u = r_name.strip()
+                        st.session_state.user = clean_u
+                        st.query_params["user"] = clean_u
                         reset_bot_game()
                         st.rerun()
                     else:
@@ -73,6 +74,7 @@ with st.sidebar:
         if st.button("🚪 ออกจากระบบ", use_container_width=True):
             st.session_state.user = None
             st.session_state.active_match_id = None
+            st.query_params.clear()
             reset_bot_game()
             st.rerun()
 
@@ -81,7 +83,6 @@ with st.sidebar:
         if st.session_state.active_match_id:
             if st.button("🔙 ออกจากห้องแข่งออนไลน์", use_container_width=True, type="primary"):
                 st.session_state.active_match_id = None
-                st.session_state.selected = None
                 st.rerun()
         else:
             st.subheader("🌐 ท้าแข่งออนไลน์ (เลื่อนยศ)")
@@ -104,7 +105,6 @@ with st.sidebar:
                             mid = respond_challenge(cid, True, create_board())
                             if mid:
                                 st.session_state.active_match_id = mid
-                                st.session_state.selected = None
                                 st.rerun()
                     with c_dec:
                         if st.button("❌ ปฏิเสธ", key=f"dec_{cid}", use_container_width=True):
@@ -114,7 +114,6 @@ with st.sidebar:
                 accepted_mid = get_accepted_challenge_for_challenger(st.session_state.user)
                 if accepted_mid:
                     st.session_state.active_match_id = accepted_mid
-                    st.session_state.selected = None
                     st.rerun()
 
             challenge_notifier()
