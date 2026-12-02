@@ -6,7 +6,6 @@ from db import (
 from game_logic import get_all_valid_moves, apply_move, get_bot_move
 from board_ui import render_board
 
-
 @st.fragment(run_every=2)
 def render_online_arena():
     match = get_online_match(st.session_state.active_match_id)
@@ -44,16 +43,15 @@ def render_online_arena():
             st.warning(f"⏳ กำลังรอ **{opp}** เดินหมาก...")
 
     movable_pieces = set(m[0] for m in valid_moves) if (turn == my_side and not winner) else set()
-    dest_cells = [m[1] for m in valid_moves if m[0] == st.session_state.selected] if (
-                turn == my_side and not winner) else []
+    dest_cells = [m[1] for m in valid_moves if m[0] == st.session_state.selected] if (turn == my_side and not winner) else []
 
-    clicked = render_board(board, st.session_state.selected, dest_cells,
-                           game_over=(winner is not None or turn != my_side))
+    clicked = render_board(board, st.session_state.selected, dest_cells, game_over=(winner is not None or turn != my_side))
 
-    # ไม่เรียก st.rerun() เพื่อให้รีเฟรชเฉพาะกรอบกระดาน (เร็วขึ้นมาก)
+    # สั่งอัปเดตเฉพาะกรอบกระดานทันทีที่คลิก (ไม่ต้องรอ 2 วินาที)
     if clicked and turn == my_side and not winner:
         if clicked in movable_pieces:
             st.session_state.selected = clicked
+            st.rerun(scope="fragment")
         elif clicked in dest_cells and st.session_state.selected:
             chosen_move = next(m for m in valid_moves if m[0] == st.session_state.selected and m[1] == clicked)
             new_b, can_cont = apply_move(board, chosen_move)
@@ -63,7 +61,7 @@ def render_online_arena():
             else:
                 st.session_state.selected = None
                 update_online_match(st.session_state.active_match_id, new_b, turn * -1, None)
-
+            st.rerun(scope="fragment")
 
 @st.fragment
 def render_bot_arena():
@@ -75,10 +73,8 @@ def render_bot_arena():
     movable_pieces = set(m[0] for m in valid_moves)
     dest_cells = [m[1] for m in valid_moves if m[0] == st.session_state.selected]
 
-    clicked = render_board(st.session_state.board, st.session_state.selected, dest_cells,
-                           st.session_state.winner is not None)
+    clicked = render_board(st.session_state.board, st.session_state.selected, dest_cells, st.session_state.winner is not None)
 
-    # ประมวลผลการคลิกของผู้เล่น + ให้บอทเดินสวนกลับทันทีในรอบเดียว
     if clicked and not st.session_state.winner and st.session_state.turn == 1:
         if clicked in movable_pieces:
             st.session_state.selected = clicked
@@ -95,7 +91,6 @@ def render_bot_arena():
                 st.session_state.chain_piece = None
                 st.session_state.turn = -1
 
-                # บอท AI เดินทันทีโดยไม่ต้องรอโหลดหน้าใหม่ซ้ำ
                 while st.session_state.turn == -1:
                     bot_move = get_bot_move(st.session_state.board, st.session_state.chain_piece)
                     if not bot_move:
@@ -109,7 +104,6 @@ def render_bot_arena():
                         st.session_state.turn = 1
             st.rerun(scope="fragment")
 
-    # อัปเดตสถานะหลังเดินเสร็จ
     valid_moves = get_all_valid_moves(st.session_state.board, st.session_state.turn, st.session_state.chain_piece)
     if not valid_moves and not st.session_state.winner:
         st.session_state.winner = p2_name if st.session_state.turn == 1 else p1_name
@@ -124,11 +118,10 @@ def render_bot_arena():
         must_eat = any(m[2] is not None for m in valid_moves)
         st.info(f"⚪ ตาของ: **{p1_name}** {'— บังคับกิน!' if must_eat else ''}")
 
-
 def render_leaderboard():
     st.subheader("🏆 ตารางอันดับผู้เล่น")
     st.caption("⚔️ ท้าออนไลน์: +25 ELO (เลื่อนยศ) | 🤖 แข่งบอท: +10 ELO (ยศคงเดิม)")
-
+    
     leaders = get_leaderboard()
     if not leaders:
         st.warning("ยังไม่มีสถิติการเล่น สมัครสมาชิกและเล่นให้จบ 1 เกมเพื่อขึ้นอันดับ")
