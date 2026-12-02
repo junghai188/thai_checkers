@@ -24,6 +24,13 @@ def get_rank_title(elo):
 def init_db():
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
+
+    # เช็กว่าตารางเก่ามีคอลัมน์ password_hash หรือไม่ ถ้าไม่มีให้สร้างใหม่ทับเลย
+    c.execute("PRAGMA table_info(players)")
+    cols = [info[1] for info in c.fetchall()]
+    if cols and "password_hash" not in cols:
+        c.execute("DROP TABLE players")
+
     c.execute("""
         CREATE TABLE IF NOT EXISTS players (
             name TEXT PRIMARY KEY,
@@ -79,7 +86,7 @@ def register_player(name, password):
     )
     conn.commit()
     conn.close()
-    return True, f"สมัครสมาชิก '{clean_name}' สำเร็จ! สามารถเข้าสู่ระบบได้เลย"
+    return True, f"สมัครสมาชิก '{clean_name}' สำเร็จ!"
 
 def verify_login(name, password):
     init_db()
@@ -100,9 +107,6 @@ def verify_login(name, password):
         return False, "รหัสผ่านไม่ถูกต้อง"
     return True, f"ยินดีต้อนรับ {clean_name}!"
 
-# ==========================================
-# ระบบส่งคำท้า & จัดการห้องแข่งออนไลน์
-# ==========================================
 def send_challenge(challenger, challenged):
     init_db()
     target = challenged.strip()
@@ -118,7 +122,6 @@ def send_challenge(challenger, challenged):
         conn.close()
         return False, f"ไม่พบชื่อผู้เล่น '{target}' ในระบบ"
 
-    # ยกเลิกคำท้าเก่าที่ค้างอยู่ของคนท้า
     c.execute("UPDATE challenges SET status = 'cancelled' WHERE challenger = ? AND status = 'pending'", (challenger,))
     c.execute("INSERT INTO challenges (challenger, challenged, status) VALUES (?, ?, 'pending')", (challenger, target))
     conn.commit()
